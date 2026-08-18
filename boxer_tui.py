@@ -1,32 +1,30 @@
 #!/usr/bin/env python3
 """
-BoxerTUI - Boxing-themed TUI graphics for training orchestrators
-Inspired by the spirit of Unsloth's fun trainer feedback, but Rocky-style boxing.
+BoxerTUI v2 — SNES Super Punch-Out!! inspired TUI for training orchestrators
+Dense pixel-art style ASCII (chunky gloves, exaggerated faces, ring ropes, stars).
+Metaphor: Model = scrappy Little Mac style fighter | LOSS = big boss opponent.
 
-Metaphor:
-  - Your boxer = the Model
-  - Opponent   = Loss / Gradients / the Optimization Beast
-  - Good gradients / falling loss  → you dominate
-  - Bad gradients / rising loss    → you get rocked
-  - Final outcome                  → KO win or get KO'd based on overall run health
+  Loading: warm-up shadowboxing / Rocky jump with big gloves
+  Training: first-person-ish arena feel with two big boxers
+  Good grads: star punches, uppercuts, opponent reels with stars
+  Bad grads: you take hits, stars around head, cover-up
+  Finish: KO with stars or victory pose
 
-Usage (example):
-    from boxer_tui import BoxerArena
+Usage:
+    from boxer_tui_v2 import BoxerArena
     arena = BoxerArena()
-    arena.loading(frames=8)           # jump + fist pump while model loads
-    arena.train_step(loss=0.42, prev=0.55)  # good → dominate
-    arena.train_step(loss=0.61, prev=0.42)  # bad  → get hit
-    arena.finish(won=True)            # or False
+    arena.loading()
+    arena.train_step(loss=0.4)
+    arena.finish(won=True)
 """
 
 from __future__ import annotations
-import os
 import sys
 import time
 from typing import List, Optional
 
 # ---------------------------------------------------------------------------
-# ANSI helpers (safe for most modern terminals)
+# ANSI
 # ---------------------------------------------------------------------------
 class C:
     RESET   = "\033[0m"
@@ -42,7 +40,6 @@ class C:
     BG_DARK = "\033[40m"
 
 def clear():
-    # ANSI clear + home
     sys.stdout.write("\033[2J\033[H")
     sys.stdout.flush()
 
@@ -55,235 +52,258 @@ def show_cursor():
     sys.stdout.flush()
 
 # ---------------------------------------------------------------------------
-# Frames – pure multi-line strings. Keep them compact for real terminals.
+# SNES Punch-Out style frames (dense, chunky, expressive)
 # ---------------------------------------------------------------------------
 
-# === LOADING / WARM-UP (Rocky jump + fist pump) ===
-# 4 frames that cycle: crouch → leap → peak fist → land
 LOADING_FRAMES: List[str] = [
-# frame 0 – crouch / ready
+# 0 crouch / ready
 r"""
-          🥊  GRADIENT BOXER  🥊
-   ┌──────────────────────────────────────┐
-   │                                      │
-   │              .--.                    │
-   │             (o_o)                    │
-   │              |||                     │
-   │             / | \                    │
-   │            /  |  \                   │
-   │           d   |   b                  │
-   │          ============                │
-   │     \"Let's go the distance!\"         │
-   └──────────────────────────────────────┘
+   ╔════════════════════════════════════════════════════════╗
+   ║          ★  G R A D I E N T   B O X E R  ★             ║
+   ╚════════════════════════════════════════════════════════╝
+              .------.              
+             /  o  o  \             
+            |   --    |   ╭─────╮   
+             \  __  /    │ GREEN│   
+              |    |     │GLOVES│   
+             /|    |\     ╰─────╯   
+            / |    | \              
+           d  |    |  b             
+          =================         
+        \"Let's go the distance!\"    
 """,
-# frame 1 – jump start
+# 1 bounce up
 r"""
-          🥊  GRADIENT BOXER  🥊
-   ┌──────────────────────────────────────┐
-   │                                      │
-   │               .--.                   │
-   │              (o_o)                   │
-   │               \|/                    │
-   │                |                     │
-   │               / \                    │
-   │              /   \                   │
-   │             d     b                  │
-   │            ==========                │
-   │        \"Adriannnn!\"                  │
-   └──────────────────────────────────────┘
+   ╔════════════════════════════════════════════════════════╗
+   ║          ★  G R A D I E N T   B O X E R  ★             ║
+   ╚════════════════════════════════════════════════════════╝
+               .------.             
+              /  ^  ^  \            
+             |   --    |            
+              \  __  /              
+               |    |     ╭───╮     
+              /|    |\    │ ✊ │     
+             / |    | \   ╰───╯     
+            d  |    |  b            
+           =================        
+         \"Adriannnn!!\"              
 """,
-# frame 2 – peak jump + fist high
+# 2 peak jump + fist high (star punch feel)
 r"""
-          🥊  GRADIENT BOXER  🥊
-   ┌──────────────────────────────────────┐
-   │                \o/                   │
-   │               (o_o)                  │
-   │                |||                   │
-   │               / | \                  │
-   │              /  |  \                 │
-   │             d   |   b                │
-   │                                      │
-   │            ==========                │
-   │     \"Eye of the Tiger!!\"             │
-   └──────────────────────────────────────┘
+   ╔════════════════════════════════════════════════════════╗
+   ║          ★  G R A D I E N T   B O X E R  ★             ║
+   ╚════════════════════════════════════════════════════════╝
+         ★          .------.        ★   
+        ╱ ╲        /  o  o  \      ╱ ╲  
+                   |   --    |          
+                    \  __  /            
+                     |    |             
+                    /|    |\            
+                   / |    | \           
+                  d  |    |  b          
+                 =================      
+            \"Eye of the Tiger!!\"        
 """,
-# frame 3 – land + pump fist
+# 3 land + pump
 r"""
-          🥊  GRADIENT BOXER  🥊
-   ┌──────────────────────────────────────┐
-   │                                      │
-   │              .--.  ✊                 │
-   │             (o_o)                    │
-   │              |||                     │
-   │             / | \                    │
-   │            /  |  \                   │
-   │           d   |   b                  │
-   │          ============                │
-   │       \"Gonna fly now!\"               │
-   └──────────────────────────────────────┘
+   ╔════════════════════════════════════════════════════════╗
+   ║          ★  G R A D I E N T   B O X E R  ★             ║
+   ╚════════════════════════════════════════════════════════╝
+              .------.      ╭───╮   
+             /  >  <  \     │ ✊ │   
+            |   --    |     ╰───╯   
+             \  __  /               
+              |    |                
+             /|    |\               
+            / |    | \              
+           d  |    |  b             
+          =================         
+        \"Gonna fly now!!\"           
 """,
 ]
 
-# === ARENA BASE (two boxers face each other) ===
-# Left = YOU (Model) always on left, Right = LOSS/GRADIENTS
 ARENA_HEADER = r"""
-   ╔══════════════════════════════════════════════════╗
-   ║  🥊  TRAINING RING  •  MODEL  vs  LOSS  🥊       ║
-   ╚══════════════════════════════════════════════════╝
+   ╔════════════════════════════════════════════════════════════╗
+   ║  ★ SUPER TRAINING RING ★  MODEL vs LOSS  ★ SNES STYLE ★   ║
+   ╚════════════════════════════════════════════════════════════╝
 """
 
-# Good state frames (you dominate)
+# Good frames – you land clean shots, opponent takes stars
 GOOD_FRAMES: List[str] = [
-# punch left
+# jab / star punch
 r"""
-     YOU (Model)                 LOSS
-        .--.  ✊                   .--.
-       (o_o)                     (x_x)
-        |||                       |||
-       / | \                     / | \
-      /  |  \                   /  |  \
-     d   |   b                 d   |   b
-    ============              ============
-     \"Take that!\"              \"ugh...\"
-   ────────────────────────────────────────
-   Loss ↓  Gradients clean  •  You're winning
+     YOU (MODEL) ★★★                    LOSS (BOSS)
+        .------.                           .------.
+       /  o  o  \                         /  x  x  \  ★
+      |   --    |  ╭───╮                 |   --    |
+       \  __  /   │ ✊ │                  \  __  / 
+        |    |    ╰───╯                   |    |
+       /|    |\                          /|    |\
+      / |    | \                        / |    | \
+     d  |    |  b                      d  |    |  b
+    =================                 =================
+    HP [██████████] 100               HP [██████░░░░] 60
+     \"STAR PUNCH!!\"                     \"OOF!!\"
+   ────────────────────────────────────────────────────
+   Loss ↓  Gradients clean  •  DOMINATING the ring
 """,
-# follow-through
+# uppercut
 r"""
-     YOU (Model)                 LOSS
-        .--.                      .--.
-       (o_o)/                    (x_x)
-        ||| \                     |||
-       / |   \                   / | \
-      /  |    \                 /  |  \
-     d   |     b               d   |   b
-    ============              ============
-     \"Clean shot!\"             \"...\"
-   ────────────────────────────────────────
-   Loss ↓  Momentum strong  •  Keep pushing
+     YOU (MODEL) ★★★                    LOSS (BOSS)
+        .------.                           .------.
+       /  ^  ^  \                         /  @  @  \  ★★
+      |   --    |                         |   --    |
+       \  __  /                           \  __  / 
+        |    |  ╭───╮                      |    |
+       /|    |\ │ ✊ │                     /|    |\
+      / |    | \╰───╯                    / |    | \
+     d  |    |  b                      d  |    |  b
+    =================                 =================
+    HP [██████████] 100               HP [████░░░░░░] 40
+     \"UPPERCUT!!\"                       \"UGGH...\"
+   ────────────────────────────────────────────────────
+   Loss ↓  Momentum strong  •  Keep the pressure
 """,
-# jab
+# body blow / clean combo
 r"""
-     YOU (Model)                 LOSS
-        .--.  👊                  .--.
-       (o_o)-                    (x_x)
-        |||                       |||
-       / | \                     / | \
-      /  |  \                   /  |  \
-     d   |   b                 d   |   b
-    ============              ============
-     \"Jab! Jab!\"               \"...\"
-   ────────────────────────────────────────
-   Loss ↓  Gradients aligned  •  Dominating
+     YOU (MODEL) ★★★                    LOSS (BOSS)
+        .------.                           .------.
+       /  o  o  \                         /  x  x  \
+      |   --    |  ╭───╮                 |   --    |  ★
+       \  __  /   │ 👊 │                  \  __  / 
+        |    |    ╰───╯                   |    |
+       /|    |\                          /|    |\
+      / |    | \                        / |    | \
+     d  |    |  b                      d  |    |  b
+    =================                 =================
+    HP [██████████] 100               HP [███░░░░░░░] 30
+     \"BODY BLOW!!\"                      \"...\"
+   ────────────────────────────────────────────────────
+   Loss ↓  Gradients aligned  •  Star power rising
 """,
 ]
 
-# Bad state frames (getting rocked)
+# Bad frames – you get rocked, stars around head, cover up
 BAD_FRAMES: List[str] = [
-# get hit
+# take a big hit
 r"""
-     YOU (Model)                 LOSS
-        .--.  *                   .--. ✊
-       (*_*)                     (o_o)
-        |||                       |||
-       / | \                     / | \
-      /  |  \                   /  |  \
-     d   |   b                 d   |   b
-    ============              ============
-     \"Oof!!\"                   \"Gotcha!\"
-   ────────────────────────────────────────
-   Loss ↑  Gradients exploding  •  Hang in there
+     YOU (MODEL)                        LOSS (BOSS) ★★★
+        .------.  ★                        .------.
+       /  *  *  \                         /  >  <  \
+      |   --    |                         |   --    |  ╭───╮
+       \  __  /                           \  __  /   │ ✊ │
+        |    |                             |    |    ╰───╯
+       /|    |\                           /|    |\
+      / |    | \                         / |    | \
+     d  |    |  b                       d  |    |  b
+    =================                  =================
+    HP [██████░░░░] 60                 HP [██████████] 100
+     \"OOF!!\"                             \"GOTCHA!!\"
+   ────────────────────────────────────────────────────
+   Loss ↑  Gradients exploding  •  ON THE ROPES
 """,
-# tired / sweat
+# dizzy / stars
 r"""
-     YOU (Model)                 LOSS
-        .--.                      .--.
-       (o_o) ~                    (o_o)
-        |||                       |||
-       / | \                     / | \
-      /  |  \                   /  |  \
-     d   |   b                 d   |   b
-    ============              ============
-     \"I'm tired...\"            \"Heh\"
-   ────────────────────────────────────────
+     YOU (MODEL) ★ ★ ★                  LOSS (BOSS)
+        .------.                           .------.
+       /  @  @  \                         /  o  o  \
+      |   --    |                         |   --    |
+       \  __  /                           \  __  / 
+        |    |                             |    |
+       /|    |\                           /|    |\
+      / |    | \                         / |    | \
+     d  |    |  b                       d  |    |  b
+    =================                  =================
+    HP [████░░░░░░] 40                 HP [██████████] 100
+     \"I'm seeing stars...\"               \"Heh heh...\"
+   ────────────────────────────────────────────────────
    Loss ↑  Bad batch  •  Recover next step
 """,
-# cover up
+# cover up / duck
 r"""
-     YOU (Model)                 LOSS
-        .--.                      .--. 👊
-       (o_o)                     (o_o)-
-        |||                       |||
-       / | \                     / | \
-      /  |  \                   /  |  \
-     d   |   b                 d   |   b
-    ============              ============
-     \"Cover up!\"               \"Pressing\"
-   ────────────────────────────────────────
-   Loss ↑  Protect the weights  •  Survive
+     YOU (MODEL)                        LOSS (BOSS) ★
+        .------.                           .------.
+       /  >  <  \                         /  o  o  \  ╭───╮
+      |   --    |                         |   --    |  │ 👊 │
+       \  __  /                           \  __  /   ╰───╯
+        |    |                             |    |
+       /|    |\                           /|    |\
+      / |    | \                         / |    | \
+     d  |    |  b                       d  |    |  b
+    =================                  =================
+    HP [███░░░░░░░] 30                 HP [██████████] 100
+     \"COVER UP!!\"                        \"PRESSING!!\"
+   ────────────────────────────────────────────────────
+   Loss ↑  Protect the weights  •  Survive the round
 """,
 ]
 
-# Victory KO
 VICTORY = r"""
-   ╔══════════════════════════════════════════════════╗
-   ║           ★★★  KNOCKOUT!  ★★★                    ║
-   ╚══════════════════════════════════════════════════╝
+   ╔════════════════════════════════════════════════════════════╗
+   ║           ★★★  K N O C K O U T ! ! !  ★★★                 ║
+   ╚════════════════════════════════════════════════════════════╝
 
-     YOU (Model)                 LOSS
-        .--.  🏆                  .--.
-       (o_o)                     (x_x)
-        |||                       |||
-       / | \                     / | \
-      /  |  \                   /  |  \
-     d   |   b                 d   |   b
-    ============              ============
-     \"STILL STANDING!\"         \".....\"
-   ────────────────────────────────────────
+     YOU (MODEL) ★★★★★                 LOSS (BOSS)
+        .------.                           .------.
+       /  ^  ^  \                         /  x  x  \
+      |   --    |  ╭───╮                 |   --    |
+       \  __  /   │ 🏆 │                  \  __  / 
+        |    |    ╰───╯                   |    |
+       /|    |\                          /|    |\
+      / |    | \                        / |    | \
+     d  |    |  b                      d  |    |  b
+    =================                 =================
+    HP [██████████] 100               HP [░░░░░░░░░░] 0
+     \"STILL STANDING!!\"                  \".....\"
+   ────────────────────────────────────────────────────
    Training complete. Model wins the belt.
-   Weights saved. You went the distance.
+   Weights saved. You went the distance like Little Mac.
 """
 
-# Defeat KO
 DEFEAT = r"""
-   ╔══════════════════════════════════════════════════╗
-   ║           ✗✗✗  YOU GOT KO'd  ✗✗✗                 ║
-   ╚══════════════════════════════════════════════════╝
+   ╔════════════════════════════════════════════════════════════╗
+   ║           ✗✗✗  Y O U   G O T   K O ' d  ✗✗✗               ║
+   ╚════════════════════════════════════════════════════════════╝
 
-     YOU (Model)                 LOSS
-        .--.                      .--. 🏆
-       (x_x)                     (o_o)
-        |||                       |||
-       / | \                     / | \
-      /  |  \                   /  |  \
-     d   |   b                 d   |   b
-    ============              ============
-     \"...\"                     \"Too easy\"
-   ────────────────────────────────────────
-   Training finished poorly. Check lr, data,
-   or gradient clipping. Rematch?
+     YOU (MODEL)                        LOSS (BOSS) ★★★★★
+        .------.                           .------.
+       /  x  x  \                         /  ^  ^  \
+      |   --    |                         |   --    |  ╭───╮
+       \  __  /                           \  __  /   │ 🏆 │
+        |    |                             |    |    ╰───╯
+       /|    |\                           /|    |\
+      / |    | \                         / |    | \
+     d  |    |  b                       d  |    |  b
+    =================                  =================
+    HP [░░░░░░░░░░] 0                  HP [██████████] 100
+     \"...\"                               \"Too easy.\"
+   ────────────────────────────────────────────────────
+   Training finished poorly. Check lr, data, or clipping.
+   Rematch? Doc Louis would say \"get back up, champ!\"
 """
 
-# Neutral / idle arena
 IDLE = r"""
-     YOU (Model)                 LOSS
-        .--.                      .--.
-       (o_o)                     (o_o)
-        |||                       |||
-       / | \                     / | \
-      /  |  \                   /  |  \
-     d   |   b                 d   |   b
-    ============              ============
-     \"Ready\"                   \"Ready\"
-   ────────────────────────────────────────
+     YOU (MODEL)                        LOSS (BOSS)
+        .------.                           .------.
+       /  o  o  \                         /  o  o  \
+      |   --    |                         |   --    |
+       \  __  /                           \  __  / 
+        |    |                             |    |
+       /|    |\                           /|    |\
+      / |    | \                         / |    | \
+     d  |    |  b                       d  |    |  b
+    =================                  =================
+    HP [██████████] 100                HP [██████████] 100
+     \"Ready\"                             \"Ready\"
+   ────────────────────────────────────────────────────
    Waiting for next step...
 """
 
 # ---------------------------------------------------------------------------
-# Main class
+# Class
 # ---------------------------------------------------------------------------
 class BoxerArena:
-    """Simple stateful TUI visualizer for a training loop."""
+    """SNES Punch-Out style TUI visualizer for training loops."""
 
     def __init__(self, speed: float = 0.18, use_color: bool = True):
         self.speed = speed
@@ -306,8 +326,8 @@ class BoxerArena:
             print(extra)
         sys.stdout.flush()
 
-    def loading(self, duration: float = 3.0, message: str = "Loading model & kernels..."):
-        """Play Rocky jump + fist-pump animation while stuff loads."""
+    def loading(self, duration: float = 3.0, message: str = "Loading model & CUDA kernels..."):
+        """Punch-Out style warm-up jump + fist pump."""
         hide_cursor()
         try:
             end = time.time() + duration
@@ -317,23 +337,19 @@ class BoxerArena:
                 frame = LOADING_FRAMES[i % len(LOADING_FRAMES)]
                 print(self._c(frame, C.YELLOW + C.BOLD))
                 print(self._c(f"   {message}", C.CYAN))
-                print(self._c(f"   step {i+1}  •  warming up CUDA / data ...", C.DIM))
+                print(self._c(f"   step {i+1}  •  warming up the ring ...", C.DIM))
                 sys.stdout.flush()
                 time.sleep(self.speed * 1.1)
                 i += 1
         finally:
             show_cursor()
 
-    def train_step(self, loss: float, lr: Optional[float] = None, epoch: Optional[int] = None, step: Optional[int] = None):
-        """
-        Call this every training step (or every N steps).
-        Automatically decides good/bad based on loss trend vs previous.
-        """
+    def train_step(self, loss: float, lr: Optional[float] = None,
+                   epoch: Optional[int] = None, step: Optional[int] = None):
         self._step += 1
         good = True
         if self._prev_loss is not None:
-            # simple heuristic: lower loss = good
-            good = loss <= self._prev_loss * 1.02  # allow tiny noise
+            good = loss <= self._prev_loss * 1.02
             if good:
                 self._good_streak += 1
                 self._bad_streak = 0
@@ -345,7 +361,7 @@ class BoxerArena:
         if good:
             frames = GOOD_FRAMES
             color = C.GREEN
-            status = "DOMINATING"
+            status = "DOMINATING ★★★"
         else:
             frames = BAD_FRAMES
             color = C.RED
@@ -371,19 +387,10 @@ class BoxerArena:
     def idle(self):
         self._render(IDLE)
 
-    def finish(self, won: Optional[bool] = None, final_loss: Optional[float] = None, message: str = ""):
-        """
-        End of run.
-        won=True  → knockout victory
-        won=False → you got KO'd
-        won=None  → auto-decide from good vs bad streak
-        """
+    def finish(self, won: Optional[bool] = None, final_loss: Optional[float] = None,
+               message: str = ""):
         if won is None:
-            # simple rule: more good streaks overall or final low loss
             won = self._good_streak >= self._bad_streak
-            if final_loss is not None and self._prev_loss is not None:
-                # if final loss is much worse than start, lose
-                pass  # leave simple for now
 
         hide_cursor()
         try:
@@ -397,7 +404,7 @@ class BoxerArena:
                 print(f"   {message}")
             print()
             sys.stdout.flush()
-            time.sleep(1.5)
+            time.sleep(1.8)
         finally:
             show_cursor()
 
@@ -413,37 +420,31 @@ class BoxerArena:
    ╚═════╝  ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
 {C.RESET}
           {C.YELLOW}{C.BOLD}{title}{C.RESET}
-          {C.DIM}Model vs Loss  •  Go the distance{C.RESET}
+          {C.DIM}SNES Super Punch-Out style  •  Model vs Loss{C.RESET}
           {C.MAGENTA}🥊  Custom CUDA kernels ready  🥊{C.RESET}
 """
         print(art)
         time.sleep(1.2)
 
 
-# ---------------------------------------------------------------------------
-# Demo / self-test
-# ---------------------------------------------------------------------------
 def demo(fast: bool = False):
-    """Run a short simulated training bout so you can see all states."""
-    speed = 0.08 if fast else 0.22
+    speed = 0.08 if fast else 0.20
     arena = BoxerArena(speed=speed)
-    arena.banner("GRADIENT BOXER  •  Demo")
-    arena.loading(duration=1.6 if fast else 2.8,
+    arena.banner("GRADIENT BOXER v2  •  SNES STYLE")
+    arena.loading(duration=1.8 if fast else 3.0,
                   message="Loading model + custom CUDA kernels...")
 
-    # Simulate a training run with some good and bad steps
     losses = [1.2, 1.05, 0.92, 0.88, 0.95, 1.1, 0.85, 0.72, 0.68, 0.55, 0.61, 0.48, 0.41]
     for i, loss in enumerate(losses):
         arena.train_step(loss=loss, lr=2e-4, epoch=1, step=i+1)
-        time.sleep(0.05 if fast else 0.15)
+        time.sleep(0.05 if fast else 0.12)
 
-    # Decide winner from overall trend (or force it)
     arena.finish(won=True, final_loss=0.41,
-                 message="Nice run. Model ready for inference.")
+                 message="Nice run. Model ready for inference. Doc Louis is proud.")
 
 if __name__ == "__main__":
     import argparse
-    p = argparse.ArgumentParser(description="Gradient Boxer TUI demo")
+    p = argparse.ArgumentParser(description="Gradient Boxer TUI v2 — SNES Punch-Out style")
     p.add_argument("--fast", action="store_true", help="snappy demo")
     args = p.parse_args()
     try:
