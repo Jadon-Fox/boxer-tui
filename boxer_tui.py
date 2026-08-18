@@ -11,7 +11,7 @@ Metaphor: Model = scrappy Little Mac style fighter | LOSS = big boss opponent.
   Finish: KO with stars or victory pose
 
 Usage:
-    from boxer_tui_v2 import BoxerArena
+    from boxer_tui import BoxerArena
     arena = BoxerArena()
     arena.loading()
     arena.train_step(loss=0.4)
@@ -147,22 +147,22 @@ r"""
    ────────────────────────────────────────────────────
    Loss ↓  Gradients clean  •  DOMINATING the ring
 """,
-# uppercut
+# uppercut (polished from user feedback)
 r"""
      YOU (MODEL) ★★★                    LOSS (BOSS)
         .------.                           .------.
        /  ^  ^  \                         /  @  @  \  ★★
-      |   --    |                         |   --    |
-       \  __  /                           \  __  / 
-        |    |  ╭───╮                      |    |
-       /|    |\ │ ✊ │                     /|    |\
-      / |    | \╰───╯                    / |    | \
+      |   --    |  ╭───╮                 |   --    |
+       \  __  /   │ ✊ │                  \  __  / 
+        |    |    ╰───╯                   |    |
+       /|    |\                          /|    |\
+      / |    | \                        / |    | \
      d  |    |  b                      d  |    |  b
     =================                 =================
-    HP [██████████] 100               HP [████░░░░░░] 40
+    HP [█████████░] 94                HP [████████░░] 82
      \"UPPERCUT!!\"                       \"UGGH...\"
    ────────────────────────────────────────────────────
-   Loss ↓  Momentum strong  •  Keep the pressure
+   Loss ↓  Gradients clean  •  DOMINATING the ring
 """,
 # body blow / clean combo
 r"""
